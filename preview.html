@@ -15,8 +15,8 @@
 <body>
 <h1>door-history-card — preview with sample data (not Home Assistant)</h1>
 <div class="grid">
-  <div><p class="label">Default: time closed between openings</p><div id="c1"></div></div>
-  <div><p class="label">mode: open, title "Corridor door", max_height 260</p><div id="c2"></div></div>
+  <div><p class="label">Default: closed time between openings, with the current state panel</p><div id="c1"></div></div>
+  <div><p class="label">mode: open, show_current: false, title "Corridor door"</p><div id="c2"></div></div>
   <div><p class="label">Nothing recorded yet</p><div id="c3"></div></div>
 </div>
 
@@ -92,7 +92,7 @@
   }
   mount("c1", { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact" });
   mount("c2", { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact",
-                title: "Corridor door", mode: "open", max_height: 260 });
+                title: "Corridor door", mode: "open", show_current: false, max_height: 300 });
   mount("c3", { type: "custom:door-history-card", entity: "binary_sensor.new_door_contact" });
 </script>
 </body>

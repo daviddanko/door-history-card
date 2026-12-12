@@ -5,13 +5,14 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.1.1";
 
 const DEFAULTS = {
   title: "Door history",
   max_items: 20,
   mode: "closed",
-  icon_color: "#FFD363",
+  show_current: true,
+  icon_color: "#4FC3F7",
   max_height: 400,
   hours_to_show: 168,
 };
@@ -19,10 +20,10 @@ const DEFAULTS = {
 const OPEN = "on";
 const CLOSED = "off";
 
-// Per-mode defaults: which state the period is in, and how it is labelled.
+// Per-mode settings: which state a listed period is in, and its default icon.
 const MODES = {
-  closed: { state: CLOSED, next: OPEN, label: "Closed", icon: "mdi:door-closed" },
-  open: { state: OPEN, next: CLOSED, label: "Opened", icon: "mdi:door-open" },
+  closed: { state: CLOSED, next: OPEN, icon: "mdi:door-closed" },
+  open: { state: OPEN, next: CLOSED, icon: "mdi:door-open" },
 };
 
 const DAY_MS = 86400000;
@@ -83,6 +84,23 @@ function formatDuration(seconds, lang) {
   }
 }
 
+function formatShort(seconds, lang) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  const fmt = (value, unit) => {
+    try {
+      return new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "short" }).format(value);
+    } catch (_) {
+      return `${value} ${unit}`;
+    }
+  };
+  if (s < 60) return fmt(s, "second");
+  const m = Math.floor(s / 60);
+  if (m < 60) return fmt(m, "minute");
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${fmt(h, "hour")} ${fmt(m % 60, "minute")}` : fmt(h, "hour");
+  return fmt(Math.floor(h / 24), "day");
+}
+
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -99,33 +117,54 @@ function relativeDay(offset, lang) {
 }
 
 /*
- * Turn a state history (oldest first) into finished periods in `state` that
- * is bracketed by real door changes: `next` -> `state` -> `next`. With the
- * defaults that is "closed, then opened": the time the door stayed shut
- * between two openings. Periods touching unavailable/unknown are dropped, and
- * so is one already running when the time window started: either end of
- * those is not a real door change.
+ * Walk a state history (oldest first) and return:
+ * - periods: finished periods in `state` bracketed by real door changes
+ *   (`next` -> `state` -> `next`), newest first. With the defaults that is
+ *   "closed, then opened": the time the door stayed shut between openings.
+ * - current: the door's latest real state and when it entered it.
+ *
+ * unavailable/unknown is a gap in what we know. If the door comes back in
+ * the same state it was in, the door did not move and the period carries on.
+ * If it comes back in the other state, it moved at an unknown time, so the
+ * periods on either side of the gap are dropped. A period already running when
+ * the time window started is dropped too: its start is not a real change.
  */
-function periodsFromStates(states, state = CLOSED, next = OPEN) {
-  const out = [];
-  let prev = null;
-  let since = null;
+function analyzeStates(states, state = CLOSED, next = OPEN) {
+  const periods = [];
+  let prev = null; // last real (on/off) state
+  let since = null; // start of the running `state` period, if known
+  let changed = null; // when the door entered `prev`, if known
+  let gap = false;
   for (const st of states || []) {
     const s = st.s ?? st.state;
     const ts = st.lc ?? st.lu; // compressed format: seconds
     const t = ts != null ? ts * 1000 : Date.parse(st.last_changed);
-    if (!Number.isFinite(t) || s === prev) continue; // attribute-only update
-    if (s === state) {
-      since = prev === next ? t : null;
-    } else if (s === next && prev === state && since !== null) {
-      out.push({ start: new Date(since), end: new Date(t), seconds: (t - since) / 1000 });
-      since = null;
-    } else {
-      since = null;
+    if (!Number.isFinite(t)) continue;
+    if (s !== OPEN && s !== CLOSED) {
+      gap = true;
+      continue;
     }
+    if (s === prev) {
+      gap = false; // same state after a gap, or an attribute-only update
+      continue;
+    }
+    if (gap && prev !== null) {
+      // The door moved while unavailable: we don't know when.
+      since = null;
+      changed = null;
+    } else {
+      changed = prev === null ? null : t;
+      if (s === state) {
+        since = prev === next ? t : null;
+      } else if (prev === state && since !== null) {
+        periods.push({ start: new Date(since), end: new Date(t), seconds: (t - since) / 1000 });
+        since = null;
+      }
+    }
+    gap = false;
     prev = s;
   }
-  return out.reverse(); // newest first
+  return { periods: periods.reverse(), current: prev === null ? null : { state: prev, since: changed } };
 }
 
 /* ---------- the card ---------- */
@@ -149,10 +188,22 @@ class DoorHistoryCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._openings = [];
+    this._current = null;
     this._loaded = false;
     this._error = null;
     this._fetchedFor = null;
     this._lastKey = null;
+  }
+
+  connectedCallback() {
+    // Keep the "now" panel's duration ticking.
+    this._timer = setInterval(() => {
+      if (this._config?.show_current !== false && this._loaded) this._render();
+    }, 30000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
   }
 
   setConfig(config) {
@@ -165,6 +216,7 @@ class DoorHistoryCard extends HTMLElement {
       this._fetchedFor = null;
       this._loaded = false;
       this._openings = [];
+      this._current = null;
     }
     this._lastKey = null;
     if (this._hass) this.hass = this._hass;
@@ -213,7 +265,9 @@ class DoorHistoryCard extends HTMLElement {
       });
       if (token !== this._fetchToken) return; // a newer request superseded this one
       const m = MODES[this._config.mode] || MODES.closed;
-      this._openings = periodsFromStates(res?.[entity], m.state, m.next);
+      const result = analyzeStates(res?.[entity], m.state, m.next);
+      this._openings = result.periods;
+      this._current = result.current;
       this._error = null;
     } catch (err) {
       if (token !== this._fetchToken) return;
@@ -239,11 +293,20 @@ class DoorHistoryCard extends HTMLElement {
     return f.dayHeader.format(date);
   }
 
+  // The door's state right now and since when: from history when it agrees
+  // with the live state, else (history not refreshed yet) the live state.
+  _now(stateObj) {
+    const s = stateObj?.state;
+    if (s !== OPEN && s !== CLOSED) return null;
+    if (this._current?.state === s && this._current.since) return { state: s, since: this._current.since };
+    const lc = Date.parse(stateObj.last_changed);
+    return { state: s, since: Number.isFinite(lc) ? lc : null };
+  }
+
   _render() {
     if (!this._config) return;
     const c = this._config;
     const mode = MODES[c.mode] || MODES.closed;
-    const label = c.label || mode.label;
     const icon = c.icon || mode.icon;
     const f = makeFormatters(this._hass);
     const now = new Date();
@@ -253,6 +316,27 @@ class DoorHistoryCard extends HTMLElement {
     const items = this._openings.slice(0, maxItems);
     const maxHeight = Number(c.max_height) > 0 ? `${Number(c.max_height)}px` : "none";
     const color = escapeHtml(c.icon_color);
+    const doorIcon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
+
+    // "Closed now · 12 min · since 19:34"
+    let panel = "";
+    const cur = c.show_current !== false && this._loaded && !this._error ? this._now(stateObj) : null;
+    if (cur) {
+      const isOpen = cur.state === OPEN;
+      const since = cur.since ? new Date(cur.since) : null;
+      const sinceTxt = since
+        ? "since " + (f.dayKey.format(since) !== todayKey ? f.weekday.format(since) + " " : "") + f.time.format(since)
+        : "";
+      panel = `
+        <div class="now">
+          <div class="now-text">
+            <div class="now-label">${isOpen ? "Open now" : "Closed now"}</div>
+            <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
+            <div class="now-since">${escapeHtml(sinceTxt)}</div>
+          </div>
+          <div class="now-icon">${doorIcon(isOpen ? "mdi:door-open" : "mdi:door-closed")}</div>
+        </div>`;
+    }
 
     let body;
     if (this._hass && !stateObj) {
@@ -281,11 +365,8 @@ class DoorHistoryCard extends HTMLElement {
               const dur = Number.isFinite(it.seconds) ? formatDuration(it.seconds, f.lang) : "";
               return `
                 <div class="row">
-                  <div class="badge"><ha-icon icon="${escapeHtml(icon)}"></ha-icon></div>
-                  <div class="text">
-                    <div class="range">${escapeHtml(startTxt)}<span class="arrow">→</span>${escapeHtml(f.time.format(it.end))}</div>
-                    <div class="label">${escapeHtml(label)}</div>
-                  </div>
+                  <div class="rail"><span class="line"></span><span class="icon">${doorIcon(icon)}</span><span class="line"></span></div>
+                  <div class="range">${escapeHtml(startTxt)}<span class="arrow">→</span>${escapeHtml(f.time.format(it.end))}</div>
                   <div class="duration">${escapeHtml(dur)}</div>
                 </div>`;
             })
@@ -308,7 +389,9 @@ class DoorHistoryCard extends HTMLElement {
           background: #1c1d21;
           color: var(--primary-text-color, #e1e1e1);
           overflow: hidden;
+          padding-bottom: 8px;
           --accent: ${color};
+          --tint: color-mix(in srgb, var(--accent) 14%, transparent);
           --muted: var(--secondary-text-color, #9b9b9b);
         }
         .header {
@@ -316,22 +399,43 @@ class DoorHistoryCard extends HTMLElement {
           align-items: baseline;
           justify-content: space-between;
           gap: 12px;
-          padding: 18px 20px 6px;
+          padding: 18px 20px 12px;
         }
-        .title {
-          font-size: 20px;
+        .title { font-size: 22px; font-weight: 400; }
+        .summary { font-size: 13px; color: var(--muted); }
+        .now {
+          margin: 0 14px 4px;
+          padding: 16px 18px;
+          border-radius: 14px;
+          background: var(--tint);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .now-label { font-size: 13px; font-weight: 500; color: var(--accent); }
+        .now-dur {
+          font-size: 36px;
           font-weight: 500;
-          letter-spacing: -0.01em;
-        }
-        .summary {
-          font-size: 13px;
-          color: var(--muted);
+          line-height: 42px;
           font-variant-numeric: tabular-nums;
+        }
+        .now-since { font-size: 13px; color: var(--muted); }
+        .now-icon {
+          flex: 0 0 52px;
+          height: 52px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #1c1d21;
+          background: var(--accent);
+          --mdc-icon-size: 26px;
         }
         .list {
           max-height: ${maxHeight};
           overflow-y: auto;
-          padding: 0 12px 12px;
+          padding: 0 0 4px;
           scrollbar-width: thin;
           scrollbar-color: #3a3b40 transparent;
         }
@@ -340,75 +444,57 @@ class DoorHistoryCard extends HTMLElement {
           top: 0;
           z-index: 1;
           background: #1c1d21;
-          padding: 12px 8px 6px;
-          font-size: 12px;
+          padding: 14px 20px 4px;
+          font-size: 13px;
           font-weight: 500;
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-          color: var(--muted);
+          color: var(--accent);
         }
         .row {
-          position: relative;
           display: flex;
           align-items: center;
-          gap: 14px;
-          padding: 8px;
-          border-radius: 12px;
-          transition: background 120ms ease;
+          gap: 16px;
+          height: 48px;
+          padding: 0 20px;
         }
-        .row:hover { background: rgba(255, 255, 255, 0.04); }
-        /* thin timeline joining the badges within a day */
-        .row + .row::before {
-          content: "";
-          position: absolute;
-          left: 25px;
-          top: -10px;
-          height: 20px;
+        /* icon with a thin line to the icons above and below, within a day */
+        .rail {
+          flex: 0 0 32px;
+          align-self: stretch;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .line {
+          flex: 1;
           width: 2px;
-          border-radius: 1px;
-          background: color-mix(in srgb, var(--accent) 22%, transparent);
+          background: color-mix(in srgb, var(--accent) 35%, transparent);
         }
-        .badge {
-          position: relative;
-          flex: 0 0 36px;
-          height: 36px;
-          border-radius: 50%;
+        .day-title + .row .line:first-child,
+        .row:last-child .line:last-child { visibility: hidden; }
+        .icon {
           display: flex;
-          align-items: center;
-          justify-content: center;
+          padding: 3px 0;
           color: var(--accent);
-          background: color-mix(in srgb, var(--accent) 16%, transparent);
-          --mdc-icon-size: 20px;
+          --mdc-icon-size: 28px;
         }
-        .text { flex: 1 1 auto; min-width: 0; }
         .range {
+          flex: 1 1 auto;
+          min-width: 0;
           font-size: 15px;
-          font-weight: 500;
-          line-height: 20px;
           font-variant-numeric: tabular-nums;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        .arrow {
-          margin: 0 6px;
-          color: var(--muted);
-          font-weight: 400;
-        }
-        .label {
-          font-size: 12px;
-          line-height: 16px;
-          color: var(--muted);
-        }
+        .arrow { margin: 0 6px; color: var(--muted); }
         .duration {
           flex: 0 0 auto;
           font-size: 13px;
           font-weight: 500;
-          font-variant-numeric: tabular-nums;
           padding: 4px 10px;
           border-radius: 999px;
           color: var(--accent);
-          background: color-mix(in srgb, var(--accent) 12%, transparent);
+          background: var(--tint);
         }
         .empty {
           padding: 24px 0;
@@ -419,6 +505,7 @@ class DoorHistoryCard extends HTMLElement {
       </style>
       <ha-card>
         ${header}
+        ${panel}
         <div class="list">${body}</div>
       </ha-card>`;
   }
@@ -429,6 +516,7 @@ class DoorHistoryCard extends HTMLElement {
 const EDITOR_SCHEMA = [
   { name: "entity", required: true, selector: { entity: { domain: "binary_sensor" } } },
   { name: "title", selector: { text: {} } },
+  { name: "show_current", selector: { boolean: {} } },
   {
     name: "mode",
     selector: {
@@ -445,7 +533,6 @@ const EDITOR_SCHEMA = [
     type: "grid",
     name: "",
     schema: [
-      { name: "label", selector: { text: {} } },
       { name: "icon", selector: { icon: {} } },
       { name: "icon_color", selector: { text: {} } },
       { name: "max_items", selector: { number: { min: 1, max: 100, mode: "box" } } },
@@ -459,9 +546,9 @@ const EDITOR_LABELS = {
   entity: "Door sensor",
   title: "Title (default: Door history)",
   mode: "Show",
-  label: "Row label (default Closed / Opened)",
   icon: "Icon (default mdi:door-closed / mdi:door-open)",
-  icon_color: "Icon color (default #FFD363)",
+  show_current: "Show the current state panel (Closed now · 12 min)",
+  icon_color: "Accent color (default #4FC3F7)",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
