@@ -15,19 +15,22 @@
 <body>
 <h1>door-history-card — preview with sample data (not Home Assistant)</h1>
 <div class="grid">
-  <div><p class="label">Default config (last 7 days; one opening that ended in unavailable is hidden)</p><div id="c1"></div></div>
-  <div><p class="label">max_height: 220, max_items: 5, custom title</p><div id="c2"></div></div>
-  <div><p class="label">No openings yet</p><div id="c3"></div></div>
+  <div><p class="label">Default: time closed between openings</p><div id="c1"></div></div>
+  <div><p class="label">mode: open, title "Corridor door", max_height 260</p><div id="c2"></div></div>
+  <div><p class="label">Nothing recorded yet</p><div id="c3"></div></div>
 </div>
 
 <script>
   // Stand-ins for HA's built-in elements so the card renders outside HA.
-  const MDI_DOOR_OPEN = "M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z";
+  const PATHS = {
+    "mdi:door-open": "M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z",
+    "mdi:door-closed": "M8,3C6.89,3 6,3.89 6,5V19H4V21H20V19H18V5C18,3.89 17.11,3 16,3H8M8,5H16V19H8V5M13,11V13H15V11H13Z",
+  };
   customElements.define("ha-icon", class extends HTMLElement {
     connectedCallback() {
       this.style.display = "inline-flex";
       const size = getComputedStyle(this).getPropertyValue("--mdc-icon-size").trim() || "24px";
-      this.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${MDI_DOOR_OPEN}"/></svg>`;
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${PATHS[this.getAttribute("icon")] || PATHS["mdi:door-open"]}"/></svg>`;
     }
   });
   customElements.define("ha-card", class extends HTMLElement {
@@ -47,7 +50,7 @@
     [12 * day, 12], [8 * day, 640], [5 * day, 7200], [4 * day + 5 * hr, 22], [3 * day, 300],
     [2 * day + 2 * hr, 1], [day + 6 * hr, 59 * 60 + 50], [day + 3 * hr, 95],
     [day + 2 * hr, 40, "unavailable"], // dropped: ended in unavailable
-    [day + 1 * hr, 5], [4 * hr, 2 * 3600 + 5 * 60], [2.5 * hr, 31], [1.2 * hr, 13 * 60 + 10],
+    [day + 1 * hr, 5], [5 * hr, 2 * 3600 + 5 * 60], [2.5 * hr, 31], [1.2 * hr, 13 * 60 + 10],
     [25 * min, 47], [3 * min, 9],
   ];
   function history(windowStart) {
@@ -89,7 +92,7 @@
   }
   mount("c1", { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact" });
   mount("c2", { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact",
-                title: "Corridor door", max_items: 5, max_height: 220 });
+                title: "Corridor door", mode: "open", max_height: 260 });
   mount("c3", { type: "custom:door-history-card", entity: "binary_sensor.new_door_contact" });
 </script>
 </body>
