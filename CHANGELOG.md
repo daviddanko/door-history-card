@@ -2,6 +2,11 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.1.2
+
+- Shorter README with a screenshot.
+- Added an MIT license and a HACS validation workflow. No changes to the card itself.
+
 ## 1.1.1
 
 - New look: a "Closed now · 12 min · since 19:34" panel at the top (the duration counts up while the card is open; turn it off with `show_current: false`). Plain door icons joined by a thin line within each day, blue accent (`#4FC3F7`) by default, colored duration bubbles. Rows show only the time range: the "Closed" label is gone.
