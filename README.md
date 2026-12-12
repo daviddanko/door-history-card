@@ -54,3 +54,13 @@ The list can only go back as far as the recorder keeps history (`purge_keep_days
 ## Preview without Home Assistant
 
 Open `preview.html` in a browser (from the repo root). It renders the card with sample data and stand-ins for HA's `ha-card`/`ha-icon`.
+
+## Releasing
+
+1. Bump `CARD_VERSION` in `dist/door-history-card.js` and add an entry to `CHANGELOG.md`.
+2. Commit, then tag and publish a GitHub release:
+   ```sh
+   git tag v1.0.2 && git push --follow-tags
+   gh release create v1.0.2 --title v1.0.2 --notes "…"
+   ```
+HACS shows the new release as an update.
