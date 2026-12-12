@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>door-history-card preview</title>
+<style>
+  body { margin: 0; padding: 24px; background: #111214; font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+         color: #e1e1e1; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; }
+  h1 { font-size: 16px; font-weight: 500; color: #9b9b9b; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 400px)); gap: 16px; align-items: start; }
+  .label { font-size: 12px; color: #777; margin: 0 0 6px 4px; }
+</style>
+</head>
+<body>
+<h1>door-history-card — preview with sample data (not Home Assistant)</h1>
+<div class="grid">
+  <div><p class="label">Default config, 14 openings over several days</p><div id="c1"></div></div>
+  <div><p class="label">max_height: 220, max_items: 5, custom title</p><div id="c2"></div></div>
+  <div><p class="label">Empty history</p><div id="c3"></div></div>
+</div>
+
+<script>
+  // Stand-ins for HA's built-in elements so the card renders outside HA.
+  const MDI_DOOR_OPEN = "M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z";
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      this.style.display = "inline-flex";
+      const size = getComputedStyle(this).getPropertyValue("--mdc-icon-size").trim() || "24px";
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path d="${MDI_DOOR_OPEN}"/></svg>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        `<style>:host{display:block;border-radius:12px;border:1px solid #2a2b30;box-shadow:none}</style><slot></slot>`;
+    }
+  });
+</script>
+<script src="dist/door-history-card.js"></script>
+<script>
+  // Sample history, newest first, shaped exactly like the template sensor's attribute.
+  const now = Date.now();
+  const min = 60e3, hr = 3600e3, day = 86400e3;
+  const spec = [ // [ago, seconds open]
+    [3 * min, 9], [25 * min, 47], [1.2 * hr, 13 * 60 + 10], [2.5 * hr, 31], [4 * hr, 2 * 3600 + 5 * 60],
+    [day + 1 * hr, 5], [day + 3 * hr, 95], [day + 6 * hr, 59 * 60 + 50],
+    [2 * day + 2 * hr, 1], [3 * day, 300], [4 * day + 5 * hr, 22], [5 * day, 7200], [8 * day, 640], [12 * day, 12],
+  ];
+  const history = spec.map(([ago, s]) => {
+    const start = new Date(now - ago);
+    const end = new Date(start.getTime() + s * 1000);
+    return { start: start.toISOString(), end: end.toISOString(), seconds: s };
+  });
+  const hass = {
+    language: "en",
+    locale: { language: "en-GB", time_format: "language", time_zone: "local" },
+    config: { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    states: {
+      "sensor.corridor_door_history": {
+        entity_id: "sensor.corridor_door_history", state: history[0].end,
+        last_updated: history[0].end, attributes: { history },
+      },
+      "sensor.empty_door_history": {
+        entity_id: "sensor.empty_door_history", state: "unknown",
+        last_updated: new Date().toISOString(), attributes: {},
+      },
+    },
+  };
+  function mount(id, config) {
+    const el = document.createElement("door-history-card");
+    el.setConfig(config);
+    el.hass = hass;
+    document.getElementById(id).appendChild(el);
+  }
+  mount("c1", { type: "custom:door-history-card", entity: "sensor.corridor_door_history" });
+  mount("c2", { type: "custom:door-history-card", entity: "sensor.corridor_door_history",
+                title: "Corridor door", max_items: 5, max_height: 220 });
+  mount("c3", { type: "custom:door-history-card", entity: "sensor.empty_door_history" });
+</script>
+</body>
+</html>
