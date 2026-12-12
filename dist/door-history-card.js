@@ -1,9 +1,10 @@
 /*
- * door-history-card — a Lovelace card that lists door openings
- * read from a template sensor's `history` attribute.
+ * door-history-card — a Lovelace card that lists door openings.
+ * Reads the door binary_sensor's own history from Home Assistant's recorder:
+ * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "0.1.0";
+const CARD_VERSION = "0.2.0";
 
 const DEFAULTS = {
   title: "Door history",
@@ -11,7 +12,11 @@ const DEFAULTS = {
   icon: "mdi:door-open",
   icon_color: "#FFD363",
   max_height: 400,
+  hours_to_show: 168,
 };
+
+const OPEN = "on";
+const CLOSED = "off";
 
 const DAY_MS = 86400000;
 
@@ -77,27 +82,31 @@ function escapeHtml(str) {
   })[c]);
 }
 
-function normalizeHistory(raw) {
-  let list = raw;
-  if (typeof list === "string") {
-    try {
-      list = JSON.parse(list);
-    } catch (_) {
-      return [];
+/*
+ * Turn a state history (oldest first) into finished openings: an "on" period
+ * that ends directly in "off". Openings that end in unavailable/unknown are
+ * dropped, and so is one that was already open when the time window started
+ * (its real start time is unknown).
+ */
+function openingsFromStates(states, windowStartMs) {
+  const out = [];
+  let prev = null;
+  let openSince = null;
+  for (const st of states || []) {
+    const state = st.s ?? st.state;
+    const t = 1000 * (st.lc ?? st.lu) || Date.parse(st.last_changed);
+    if (!Number.isFinite(t) || state === prev) continue; // attribute-only update
+    if (state === OPEN) {
+      openSince = prev === null && t <= windowStartMs + 1000 ? null : t;
+    } else if (state === CLOSED && prev === OPEN && openSince !== null) {
+      out.push({ start: new Date(openSince), end: new Date(t), seconds: (t - openSince) / 1000 });
+      openSince = null;
+    } else {
+      openSince = null;
     }
+    prev = state;
   }
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((it) => {
-      const start = it && it.start ? new Date(it.start) : null;
-      if (!start || isNaN(start)) return null;
-      const end = it.end ? new Date(it.end) : null;
-      let seconds = Number(it.seconds);
-      if (!Number.isFinite(seconds) && end && !isNaN(end)) seconds = (end - start) / 1000;
-      return { start, end: end && !isNaN(end) ? end : null, seconds };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.start - a.start); // newest first
+  return out.reverse(); // newest first
 }
 
 /* ---------- the card ---------- */
@@ -109,32 +118,53 @@ class DoorHistoryCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const states = hass?.states || {};
+    const ids = Object.keys(states).filter((id) => id.startsWith("binary_sensor."));
     const entity =
-      Object.keys(states).find((id) => Array.isArray(states[id]?.attributes?.history)) ||
-      Object.keys(states).find((id) => id.startsWith("sensor.") && id.includes("door")) ||
+      ids.find((id) => ["door", "garage_door", "opening"].includes(states[id]?.attributes?.device_class)) ||
+      ids.find((id) => id.includes("door")) ||
       "";
-    return { entity, title: DEFAULTS.title };
+    return { entity };
   }
 
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._openings = [];
+    this._loaded = false;
+    this._error = null;
+    this._fetchedFor = null;
     this._lastKey = null;
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("Please define an entity (the door history sensor).");
+    if (!config || !config.entity) throw new Error("Please choose the door sensor (a binary_sensor).");
+    const prevEntity = this._config?.entity;
+    const prevHours = this._config?.hours_to_show;
     this._config = { ...DEFAULTS, ...config };
+    if (prevEntity !== this._config.entity || prevHours !== this._config.hours_to_show) {
+      this._fetchedFor = null;
+      this._loaded = false;
+      this._openings = [];
+    }
     this._lastKey = null;
-    this._render();
+    if (this._hass) this.hass = this._hass;
+    else this._render();
   }
 
   set hass(hass) {
     this._hass = hass;
-    const st = hass?.states?.[this._config?.entity];
+    if (!this._config) return;
+    const st = hass?.states?.[this._config.entity];
+    // Refetch whenever the door changes state (each closing adds a row).
+    const fetchKey = `${this._config.entity}|${this._config.hours_to_show}|${st?.last_changed}`;
+    if (st && fetchKey !== this._fetchedFor) {
+      this._fetchedFor = fetchKey;
+      this._fetch();
+    }
     // Only re-render when something we show actually changed.
     const key = [
-      st?.last_updated,
+      fetchKey,
+      !!st,
       hass?.locale?.language,
       hass?.locale?.time_zone,
       hass?.locale?.time_format,
@@ -145,18 +175,40 @@ class DoorHistoryCard extends HTMLElement {
     this._render();
   }
 
+  async _fetch() {
+    const entity = this._config.entity;
+    const hours = Math.max(1, Number(this._config.hours_to_show) || DEFAULTS.hours_to_show);
+    const now = Date.now();
+    const windowStart = now - hours * 3600e3;
+    const token = (this._fetchToken = (this._fetchToken || 0) + 1);
+    try {
+      const res = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(windowStart).toISOString(),
+        end_time: new Date(now + 60e3).toISOString(),
+        entity_ids: [entity],
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      if (token !== this._fetchToken) return; // a newer request superseded this one
+      this._openings = openingsFromStates(res?.[entity], windowStart);
+      this._error = null;
+    } catch (err) {
+      if (token !== this._fetchToken) return;
+      this._error = err?.message || String(err);
+    }
+    this._loaded = true;
+    this._render();
+  }
+
   getCardSize() {
-    const n = Math.min(this._history().length || 1, Number(this._config?.max_items) || DEFAULTS.max_items);
+    const n = Math.min(this._openings.length || 1, Number(this._config?.max_items) || DEFAULTS.max_items);
     return Math.min(1 + n, 8);
   }
 
   getGridOptions() {
     return { columns: 6, min_columns: 4, rows: "auto" };
-  }
-
-  _history() {
-    const st = this._hass?.states?.[this._config?.entity];
-    return normalizeHistory(st?.attributes?.history);
   }
 
   _dateLabel(date, f, todayKey, now) {
@@ -173,12 +225,16 @@ class DoorHistoryCard extends HTMLElement {
     const todayKey = f.dayKey.format(now);
     const stateObj = this._hass?.states?.[c.entity];
     const maxItems = Math.max(1, Number(c.max_items) || DEFAULTS.max_items);
-    const items = this._history().slice(0, maxItems);
+    const items = this._openings.slice(0, maxItems);
     const maxHeight = Number(c.max_height) > 0 ? `${Number(c.max_height)}px` : "none";
 
     let body;
     if (this._hass && !stateObj) {
       body = `<div class="empty warn">Entity not found: ${escapeHtml(c.entity)}</div>`;
+    } else if (this._error) {
+      body = `<div class="empty warn">Could not load history: ${escapeHtml(this._error)}</div>`;
+    } else if (!this._loaded) {
+      body = `<div class="empty">Loading…</div>`;
     } else if (!items.length) {
       body = `<div class="empty">No openings recorded yet</div>`;
     } else {
@@ -279,7 +335,7 @@ class DoorHistoryCard extends HTMLElement {
 /* ---------- visual editor (uses HA's built-in ha-form) ---------- */
 
 const EDITOR_SCHEMA = [
-  { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+  { name: "entity", required: true, selector: { entity: { domain: "binary_sensor" } } },
   { name: "title", selector: { text: {} } },
   {
     type: "grid",
@@ -289,17 +345,19 @@ const EDITOR_SCHEMA = [
       { name: "icon_color", selector: { text: {} } },
       { name: "max_items", selector: { number: { min: 1, max: 100, mode: "box" } } },
       { name: "max_height", selector: { number: { min: 0, max: 2000, step: 10, mode: "box", unit_of_measurement: "px" } } },
+      { name: "hours_to_show", selector: { number: { min: 1, max: 2160, mode: "box", unit_of_measurement: "h" } } },
     ],
   },
 ];
 
 const EDITOR_LABELS = {
-  entity: "History sensor",
+  entity: "Door sensor",
   title: "Title (default: Door history)",
   icon: "Icon (default mdi:door-open)",
   icon_color: "Icon color (default #FFD363)",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
+  hours_to_show: "Look back (hours, default 168 = 7 days)",
 };
 
 class DoorHistoryCardEditor extends HTMLElement {
