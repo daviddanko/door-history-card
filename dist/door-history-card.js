@@ -5,7 +5,7 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.2.1";
+const CARD_VERSION = "1.2.2";
 
 const DEFAULTS = {
   title: "Door history",
@@ -16,6 +16,7 @@ const DEFAULTS = {
   max_height: 400,
   hours_to_show: 168,
   theme: "auto",
+  shape: "rounded",
 };
 
 /*
@@ -32,6 +33,12 @@ const THEMES = {
   },
   black: { bg: "#000000", text: "#f2f2f2", muted: "#8e8e93", scroll: "#2c2c2e", dark: true },
   white: { bg: "#ffffff", text: "#1c1c1e", muted: "#6e6e73", scroll: "#d1d1d6", dark: false },
+};
+
+// Corner shapes (shared with robovac-card). `rounded` keeps the HA theme's card corners.
+const SHAPES = {
+  rounded: { card: null, panel: "14px" },
+  pill: { card: "28px", panel: "22px" },
 };
 
 // `graphite` was a theme in 1.2.0 only; it now shows as `black`.
@@ -351,11 +358,14 @@ class DoorHistoryCard extends HTMLElement {
     const maxItems = Math.max(1, Number(c.max_items) || DEFAULTS.max_items);
     const items = this._openings.slice(0, maxItems);
     const maxHeight = Number(c.max_height) > 0 ? `${Number(c.max_height)}px` : "none";
-    const color = escapeHtml(c.icon_color || DEFAULTS.icon_color);
+    // `accent` is the same option under robovac-card's name.
+    const accentHex = c.icon_color || c.accent || DEFAULTS.icon_color;
+    const color = escapeHtml(accentHex);
+    const shape = SHAPES[c.shape] || SHAPES.rounded;
     const theme = THEMES[themeName(c.theme)];
     const dark = theme.dark ?? !!this._hass?.themes?.darkMode;
     // Icon on the solid accent circle: dark on light accents, white on dark ones.
-    const rgb = hexToRgb(c.icon_color || DEFAULTS.icon_color);
+    const rgb = hexToRgb(accentHex);
     const onAccent = rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 150 ? "#ffffff" : "#1c1d21";
     const doorIcon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
 
@@ -369,7 +379,7 @@ class DoorHistoryCard extends HTMLElement {
         ? "since " + (f.dayKey.format(since) !== todayKey ? f.weekday.format(since) + " " : "") + f.time.format(since)
         : "";
       panel = `
-        <div class="now">
+        <div class="now" data-more>
           <div class="now-text">
             <div class="now-label">${isOpen ? "Open now" : "Closed now"}</div>
             <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
@@ -420,7 +430,7 @@ class DoorHistoryCard extends HTMLElement {
     const todayCount = items.filter((it) => f.dayKey.format(it.end) === todayKey).length;
     const summary = this._loaded && !this._error && todayCount ? `<div class="summary">${todayCount} today</div>` : "";
     const header = c.title || summary
-      ? `<div class="header"><div class="title">${escapeHtml(c.title || "")}</div>${summary}</div>`
+      ? `<div class="header" data-more><div class="title">${escapeHtml(c.title || "")}</div>${summary}</div>`
       : "";
 
     this.shadowRoot.innerHTML = `
@@ -432,6 +442,7 @@ class DoorHistoryCard extends HTMLElement {
           color: ${theme.text};
           overflow: hidden;
           padding-bottom: 8px;
+          ${shape.card ? `border-radius: ${shape.card};` : ""}
           --accent: ${color};
           /* accent as text: nudged toward white/black so it stays readable */
           --accent-text: color-mix(in srgb, var(--accent) ${dark ? "85%, white" : "65%, black"});
@@ -450,13 +461,14 @@ class DoorHistoryCard extends HTMLElement {
         .now {
           margin: 0 14px 4px;
           padding: 16px 18px;
-          border-radius: 14px;
+          border-radius: ${shape.panel};
           background: var(--tint);
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
         }
+        [data-more] { cursor: pointer; }
         .now-label { font-size: 13px; font-weight: 500; color: var(--accent-text); }
         .now-dur {
           font-size: 36px;
@@ -552,6 +564,13 @@ class DoorHistoryCard extends HTMLElement {
         ${panel}
         <div class="list">${body}</div>
       </ha-card>`;
+
+    // Tap the header or the "now" panel for the sensor's details.
+    for (const el of this.shadowRoot.querySelectorAll("[data-more]")) {
+      el.addEventListener("click", () => {
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: c.entity }, bubbles: true, composed: true }));
+      });
+    }
   }
 }
 
@@ -574,6 +593,18 @@ const EDITOR_SCHEMA = [
               { value: "auto", label: "Follow Home Assistant theme" },
               { value: "black", label: "Black" },
               { value: "white", label: "White" },
+            ],
+          },
+        },
+      },
+      {
+        name: "shape",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "rounded", label: "Rounded" },
+              { value: "pill", label: "Pill" },
             ],
           },
         },
@@ -613,6 +644,7 @@ const EDITOR_LABELS = {
   show_current: "Show the current state panel (Closed now · 12 min)",
   icon_color: "Accent color (default #4FC3F7)",
   theme: "Theme",
+  shape: "Shape",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
@@ -648,7 +680,7 @@ class DoorHistoryCardEditor extends HTMLElement {
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         }
-        for (const k of ["theme", "icon_color"]) {
+        for (const k of ["theme", "icon_color", "shape"]) {
           if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
@@ -660,7 +692,8 @@ class DoorHistoryCardEditor extends HTMLElement {
     this._form.data = {
       ...this._config,
       theme: themeName(this._config.theme),
-      icon_color: hexToRgb(this._config.icon_color || DEFAULTS.icon_color) || undefined,
+      shape: this._config.shape || DEFAULTS.shape,
+      icon_color: hexToRgb(this._config.icon_color || this._config.accent || DEFAULTS.icon_color) || undefined,
     };
   }
 }

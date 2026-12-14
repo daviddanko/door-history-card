@@ -21,7 +21,7 @@
   <div><p class="label">Nothing recorded yet</p><div id="c3"></div></div>
   <div><p class="label">theme: auto (HA dark mode), icon_color: "#B388FF"</p><div id="c4"></div></div>
   <div><p class="label">theme: black</p><div id="c5"></div></div>
-  <div><p class="label">theme: white, icon_color: "#FF9800"</p><div id="c6"></div></div>
+  <div><p class="label">theme: white, shape: pill, icon_color: "#FF9800"</p><div id="c6" style="padding: 16px; border-radius: 16px; background: #f4f5f7"></div></div>
 </div>
 
 <script>
@@ -102,7 +102,7 @@
   const door = { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact", max_height: 260 };
   mount("c4", { ...door, icon_color: "#B388FF" });
   mount("c5", { ...door, theme: "black" });
-  mount("c6", { ...door, theme: "white", icon_color: "#FF9800" });
+  mount("c6", { ...door, theme: "white", shape: "pill", icon_color: "#FF9800" });
 </script>
 </body>
 </html>

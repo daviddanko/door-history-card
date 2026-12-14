@@ -2,6 +2,12 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.2
+
+- New `shape` option: `rounded` (default, the HA theme's corners) or `pill` (rounder card, panel and badges). Same look and options as the new [robovac-card](https://github.com/daviddanko/robovac-card).
+- Tap the header or the "now" panel to open the door sensor's details.
+- `accent` works as another name for `icon_color`.
+
 ## 1.2.1
 
 - Removed the `graphite` theme: with a dark HA theme, `auto` already looks almost the same. A card set to `theme: graphite` now shows as `black`.

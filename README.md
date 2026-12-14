@@ -30,8 +30,9 @@ entity: binary_sensor.front_door
 | `hours_to_show` | `168`             | How far back to look (limited by the recorder's `purge_keep_days`) |
 | `icon`          | `mdi:door-closed` | Row icon (`mdi:door-open` in `open` mode)                |
 | `theme`         | `auto`            | `auto` follows your HA theme (light or dark). Fixed looks: `black`, `white` |
-| `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker) |
+| `shape`         | `rounded`         | `rounded` or `pill`                                      |
+| `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker). `accent` works too |
 
 Times follow your HA profile's language, time format and time zone. Brief `unavailable` blips don't break a period if the door comes back in the same state.
 
-To preview the card without Home Assistant, open `preview.html` in a browser.
+Tap the header or the "now" panel for the sensor's details. To preview the card without Home Assistant, open `preview.html` in a browser.
