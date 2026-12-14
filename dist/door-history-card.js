@@ -8,7 +8,7 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.2.7";
+const CARD_VERSION = "1.0.1";
 
 const DEFAULTS = {
   title: "Door history",
@@ -22,7 +22,7 @@ const DEFAULTS = {
   theme: "auto",
   shape: "rounded",
   // icons: grey surfaces, accent colour on icons. minimal: grey everywhere.
-  // full: accent colour on the panel, headings and pills too (the pre-1.2.5 look).
+  // full: accent colour on the panel, headings and pills too (the earlier look).
   colors: "icons",
 };
 
@@ -56,7 +56,7 @@ const SHAPES = {
   pill: { card: "28px", panel: "22px" },
 };
 
-// `graphite` was a theme in 1.2.0 only; it now shows as `black`.
+// `graphite` was a theme in an earlier build; it now shows as `black`.
 function themeName(name) {
   if (name === "graphite") return "black";
   return THEMES[name] ? name : "auto";
