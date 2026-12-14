@@ -24,6 +24,7 @@ entity: binary_sensor.front_door
 | `entity`        | **required**      | Door contact `binary_sensor` (`on` = open)               |
 | `title`         | `Door history`    | Card header                                              |
 | `mode`          | `closed`          | `closed`: time shut between openings. `open`: time open  |
+| `show_title`    | `true`            | Card header (title and "5 today"). With `false` the card starts with the "now" panel, and "5 today" moves into it |
 | `show_current`  | `true`            | Panel showing the current state and how long it has lasted |
 | `max_items`     | `20`              | Number of rows                                           |
 | `max_height`    | `400`             | List height in px before scrolling (`0` = no limit)      |

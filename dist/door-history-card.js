@@ -8,13 +8,14 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.2.6";
+const CARD_VERSION = "1.2.7";
 
 const DEFAULTS = {
   title: "Door history",
   max_items: 20,
   mode: "closed",
   show_current: true,
+  show_title: true,
   icon_color: "#4FC3F7",
   max_height: 400,
   hours_to_show: 168,
@@ -401,6 +402,10 @@ class DoorHistoryCard extends HTMLElement {
     const neutralPanel = c.panel ? c.panel === "neutral" : colors !== "full";
     const doorIcon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
 
+    // `show_title: false` drops the header; "5 today" moves into the panel.
+    const noTitle = c.show_title === false;
+    const todayCount = items.filter((it) => f.dayKey.format(it.end) === todayKey).length;
+
     // "Closed now · 12 min · since 19:34"
     let panel = "";
     const cur = c.show_current !== false && this._loaded && !this._error ? this._now(stateObj) : null;
@@ -421,7 +426,7 @@ class DoorHistoryCard extends HTMLElement {
           <div class="now-text">
             <div class="now-label">${alert && !alertNow ? "Left open" : isOpen ? "Open now" : "Closed now"}</div>
             <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
-            <div class="now-since">${escapeHtml(sinceTxt)}</div>
+            <div class="now-since">${escapeHtml([sinceTxt, noTitle && todayCount ? `${todayCount} today` : ""].filter(Boolean).join(" · "))}</div>
           </div>
           <div class="now-icon">${doorIcon(isOpen ? "mdi:door-open" : "mdi:door-closed")}</div>
         </div>`;
@@ -465,9 +470,8 @@ class DoorHistoryCard extends HTMLElement {
         .join("");
     }
 
-    const todayCount = items.filter((it) => f.dayKey.format(it.end) === todayKey).length;
     const summary = this._loaded && !this._error && todayCount ? `<div class="summary">${todayCount} today</div>` : "";
-    const header = c.title || summary
+    const header = !noTitle && (c.title || summary)
       ? `<div class="header" data-more><div class="title">${escapeHtml(c.title || "")}</div>${summary}</div>`
       : "";
 
@@ -496,6 +500,7 @@ class DoorHistoryCard extends HTMLElement {
         }
         .title { font-size: 22px; font-weight: 400; }
         .summary { font-size: 13px; color: var(--muted); }
+        .no-title { padding-top: 14px; }
         .now {
           margin: 0 14px 4px;
           padding: 16px 18px;
@@ -609,7 +614,7 @@ class DoorHistoryCard extends HTMLElement {
         }
         .warn { color: var(--error-color, #db4437); }
       </style>
-      <ha-card class="c-${colors}">
+      <ha-card class="c-${colors} ${!header && panel ? "no-title" : ""}">
         ${header}
         ${panel}
         <div class="list">${body}</div>
@@ -629,7 +634,14 @@ class DoorHistoryCard extends HTMLElement {
 const EDITOR_SCHEMA = [
   { name: "entity", required: true, selector: { entity: { domain: "binary_sensor" } } },
   { name: "title", selector: { text: {} } },
-  { name: "show_current", selector: { boolean: {} } },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "show_title", selector: { boolean: {} } },
+      { name: "show_current", selector: { boolean: {} } },
+    ],
+  },
   {
     type: "grid",
     name: "",
@@ -706,6 +718,7 @@ const EDITOR_LABELS = {
   title: "Title (default: Door history)",
   mode: "Show",
   icon: "Icon (default mdi:door-closed / mdi:door-open)",
+  show_title: "Show the title",
   show_current: "Show the current state panel (Closed now · 12 min)",
   icon_color: "Accent color (default #4FC3F7)",
   theme: "Theme",

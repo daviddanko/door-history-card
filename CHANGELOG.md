@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.7
+
+- New `show_title` option (on by default): set `show_title: false` to drop the card header. The card then starts with the "now" panel, and "5 today" moves into the panel's "since" line.
+
 ## 1.2.6
 
 - `open_alert: 0` turns the "now" panel red as soon as the door opens (it says "Open now"). Any other number still waits that many minutes and then says "Left open".
