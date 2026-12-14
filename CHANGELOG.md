@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.6
+
+- `open_alert: 0` turns the "now" panel red as soon as the door opens (it says "Open now"). Any other number still waits that many minutes and then says "Left open".
+
 ## 1.2.5
 
 - **Colour styles** (`colors`, shared with robovac-card): `icons` (new default) keeps surfaces and text grey and puts the accent colour on the door icons and timeline; `minimal` is grey everywhere; `full` is the previous look. `panel: accent` / `panel: neutral` still override the "now" panel.

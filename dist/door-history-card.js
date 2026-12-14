@@ -8,7 +8,7 @@
 (() => {
 // Everything lives in this function's scope, so the card can't clash with other
 // cards on the page even when it is loaded as a plain script, not a module.
-const CARD_VERSION = "1.2.5";
+const CARD_VERSION = "1.2.6";
 
 const DEFAULTS = {
   title: "Door history",
@@ -408,15 +408,18 @@ class DoorHistoryCard extends HTMLElement {
       const isOpen = cur.state === OPEN;
       const since = cur.since ? new Date(cur.since) : null;
       // Door left open longer than `open_alert` minutes: the panel turns red.
-      const alertMin = Number(c.open_alert);
-      const alert = isOpen && since && alertMin > 0 && now - since >= alertMin * 60e3;
+      // `open_alert: 0` turns it red as soon as the door opens.
+      const alertSet = c.open_alert !== undefined && c.open_alert !== null && c.open_alert !== "";
+      const alertMin = alertSet ? Number(c.open_alert) : NaN;
+      const alertNow = alertMin === 0;
+      const alert = isOpen && (alertNow || (since && alertMin > 0 && now - since >= alertMin * 60e3));
       const sinceTxt = since
         ? "since " + (f.dayKey.format(since) !== todayKey ? f.weekday.format(since) + " " : "") + f.time.format(since)
         : "";
       panel = `
         <div class="now ${neutralPanel ? "neutral" : ""} ${alert ? "alert" : ""}" data-more>
           <div class="now-text">
-            <div class="now-label">${alert ? "Left open" : isOpen ? "Open now" : "Closed now"}</div>
+            <div class="now-label">${alert && !alertNow ? "Left open" : isOpen ? "Open now" : "Closed now"}</div>
             <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
             <div class="now-since">${escapeHtml(sinceTxt)}</div>
           </div>
@@ -692,7 +695,7 @@ const EDITOR_SCHEMA = [
       { name: "icon", selector: { icon: {} } },
       { name: "max_items", selector: { number: { min: 1, max: 100, mode: "box" } } },
       { name: "max_height", selector: { number: { min: 0, max: 2000, step: 10, mode: "box", unit_of_measurement: "px" } } },
-      { name: "open_alert", selector: { number: { min: 1, max: 1440, mode: "box", unit_of_measurement: "min" } } },
+      { name: "open_alert", selector: { number: { min: 0, max: 1440, mode: "box", unit_of_measurement: "min" } } },
       { name: "hours_to_show", selector: { number: { min: 1, max: 2160, mode: "box", unit_of_measurement: "h" } } },
     ],
   },
@@ -708,7 +711,7 @@ const EDITOR_LABELS = {
   theme: "Theme",
   shape: "Shape",
   colors: "Colour style",
-  open_alert: "Warn when left open longer than (minutes, empty = off)",
+  open_alert: "Turn red when open longer than (minutes, 0 = as soon as it opens, empty = off)",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",

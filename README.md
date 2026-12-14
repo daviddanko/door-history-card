@@ -32,7 +32,7 @@ entity: binary_sensor.front_door
 | `theme`         | `auto`            | `auto` follows your HA theme (light or dark). `bubble` uses Bubble Card's background so it sits flush with Bubble Cards. Fixed looks: `black`, `white` |
 | `shape`         | `rounded`         | `rounded` or `pill`                                      |
 | `colors`        | `icons`           | `icons`: grey surfaces, the accent color on icons. `minimal`: grey everywhere. `full`: accent-colored panel, headings and pills |
-| `open_alert`    | off               | Minutes: when the door has been open longer, the "now" panel turns red ("Left open") |
+| `open_alert`    | off               | Minutes: when the door has been open longer, the "now" panel turns red ("Left open"). `0` turns it red as soon as the door opens |
 | `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker). `accent` works too |
 
 Times follow your HA profile's language, time format and time zone. Brief `unavailable` blips don't break a period if the door comes back in the same state.
