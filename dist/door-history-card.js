@@ -760,7 +760,7 @@ class DoorHistoryCardEditor extends HTMLElement {
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         }
-        for (const k of ["theme", "icon_color", "shape", "colors"]) {
+        for (const k of ["theme", "icon_color", "shape", "colors", "show_title", "show_current"]) {
           if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
@@ -771,6 +771,9 @@ class DoorHistoryCardEditor extends HTMLElement {
     this._form.hass = this._hass;
     this._form.data = {
       ...this._config,
+      // Toggles that are on by default must show as ticked when not set.
+      show_title: this._config.show_title !== false,
+      show_current: this._config.show_current !== false,
       theme: themeName(this._config.theme),
       shape: this._config.shape || DEFAULTS.shape,
       colors: this._config.colors || DEFAULTS.colors,

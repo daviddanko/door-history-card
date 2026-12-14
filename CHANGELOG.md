@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## Unreleased
+
+- Fix: in the visual editor, "Show the title" and "Show the current state panel" showed as unticked while they were on, so ticking "Show the title" seemed to do nothing.
+
 ## 1.0.1
 
 **Changed default:** rows show how long the door stayed **closed** between two openings (for example, out with the dog 12:04 → 12:44, 40 minutes). The old behaviour is still there as `mode: open`.
