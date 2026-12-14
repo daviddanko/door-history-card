@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.4
+
+- New theme `bubble` ("Match Bubble Card"): uses Bubble Card's background color (`--bubble-main-background-color`, else the theme's `secondary-background-color`), so the card matches Bubble Cards next to it.
+
 ## 1.2.3
 
 - Fix: with "follow HA theme", accent text looked dull on dark themes that don't tell HA they are dark (many custom themes). The card now checks the theme's real text color.

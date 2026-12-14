@@ -21,6 +21,7 @@
   <div><p class="label">Nothing recorded yet</p><div id="c3"></div></div>
   <div><p class="label">panel: neutral, icon_color: "#B388FF"</p><div id="c4"></div></div>
   <div><p class="label">theme: black</p><div id="c5"></div></div>
+  <div><p class="label">Graphite theme next to Bubble Card · theme: bubble</p><div style="padding: 16px; border-radius: 16px; background: #101215; display: flex; flex-direction: column; gap: 12px; --primary-text-color: rgb(228,228,231); --secondary-text-color: rgb(138,140,153); --secondary-background-color: rgb(28,29,33); --card-background-color: rgb(35,36,43); --ha-card-background: rgb(35,36,43); --ha-card-border-radius: 20px; font-family: -apple-system, system-ui, sans-serif"><div style="height: 56px; border-radius: 32px; background: rgb(28,29,33); display: flex; align-items: center; gap: 12px; padding: 0 8px; color: rgb(228,228,231); font-weight: 600; font-size: 15px"><span style="width: 40px; height: 40px; border-radius: 50%; background: rgb(35,36,43)"></span>A Bubble Card row</div><div id="c7"></div></div></div>
   <div><p class="label">theme: white, shape: pill, icon_color: "#FF9800"</p><div id="c6" style="padding: 16px; border-radius: 16px; background: #f4f5f7"></div></div>
 </div>
 
@@ -102,6 +103,7 @@
   const door = { type: "custom:door-history-card", entity: "binary_sensor.corridor_door_contact", max_height: 260 };
   mount("c4", { ...door, panel: "neutral", icon_color: "#B388FF" });
   mount("c5", { ...door, theme: "black" });
+  mount("c7", { ...door, theme: "bubble" });
   mount("c6", { ...door, theme: "white", shape: "pill", icon_color: "#FF9800" });
 </script>
 </body>

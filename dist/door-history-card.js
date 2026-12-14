@@ -5,7 +5,7 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.2.3";
+const CARD_VERSION = "1.2.4";
 
 const DEFAULTS = {
   title: "Door history",
@@ -28,6 +28,14 @@ const DEFAULTS = {
 const THEMES = {
   auto: {
     bg: "var(--ha-card-background, var(--card-background-color, #fff))",
+    text: "var(--primary-text-color, #212121)",
+    muted: "var(--secondary-text-color, #727272)",
+    scroll: "var(--divider-color, rgba(127, 127, 127, 0.3))",
+  },
+  // Bubble Card's background: its own variable, else the theme's secondary
+  // background (Bubble Card's default), so the card sits flush with them.
+  bubble: {
+    bg: "var(--bubble-main-background-color, var(--secondary-background-color, var(--ha-card-background, var(--card-background-color, #fff))))",
     text: "var(--primary-text-color, #212121)",
     muted: "var(--secondary-text-color, #727272)",
     scroll: "var(--divider-color, rgba(127, 127, 127, 0.3))",
@@ -610,6 +618,7 @@ const EDITOR_SCHEMA = [
             mode: "dropdown",
             options: [
               { value: "auto", label: "Follow Home Assistant theme" },
+              { value: "bubble", label: "Match Bubble Card" },
               { value: "black", label: "Black" },
               { value: "white", label: "White" },
             ],

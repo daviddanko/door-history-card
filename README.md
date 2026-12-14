@@ -29,7 +29,7 @@ entity: binary_sensor.front_door
 | `max_height`    | `400`             | List height in px before scrolling (`0` = no limit)      |
 | `hours_to_show` | `168`             | How far back to look (limited by the recorder's `purge_keep_days`) |
 | `icon`          | `mdi:door-closed` | Row icon (`mdi:door-open` in `open` mode)                |
-| `theme`         | `auto`            | `auto` follows your HA theme (light or dark). Fixed looks: `black`, `white` |
+| `theme`         | `auto`            | `auto` follows your HA theme (light or dark). `bubble` uses Bubble Card's background so it sits flush with Bubble Cards. Fixed looks: `black`, `white` |
 | `shape`         | `rounded`         | `rounded` or `pill`                                      |
 | `panel`         | `accent`          | "Now" panel in the accent color, or `neutral` (grey)     |
 | `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker). `accent` works too |
