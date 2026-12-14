@@ -2,6 +2,12 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.5
+
+- **Colour styles** (`colors`, shared with robovac-card): `icons` (new default) keeps surfaces and text grey and puts the accent colour on the door icons and timeline; `minimal` is grey everywhere; `full` is the previous look. `panel: accent` / `panel: neutral` still override the "now" panel.
+- **Door left open** (`open_alert`, in minutes, off by default): when the door has been open longer, the "now" panel turns red and says "Left open".
+- The card's code now runs in its own scope, so it can't clash with other cards when loaded as a plain script instead of a module.
+
 ## 1.2.4
 
 - New theme `bubble` ("Match Bubble Card"): uses Bubble Card's background color (`--bubble-main-background-color`, else the theme's `secondary-background-color`), so the card matches Bubble Cards next to it.

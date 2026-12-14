@@ -5,7 +5,10 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.2.4";
+(() => {
+// Everything lives in this function's scope, so the card can't clash with other
+// cards on the page even when it is loaded as a plain script, not a module.
+const CARD_VERSION = "1.2.5";
 
 const DEFAULTS = {
   title: "Door history",
@@ -17,7 +20,9 @@ const DEFAULTS = {
   hours_to_show: 168,
   theme: "auto",
   shape: "rounded",
-  panel: "accent",
+  // icons: grey surfaces, accent colour on icons. minimal: grey everywhere.
+  // full: accent colour on the panel, headings and pills too (the pre-1.2.5 look).
+  colors: "icons",
 };
 
 /*
@@ -391,6 +396,9 @@ class DoorHistoryCard extends HTMLElement {
     // Icon on the solid accent circle: dark on light accents, white on dark ones.
     const rgb = hexToRgb(accentHex);
     const onAccent = rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 150 ? "#ffffff" : "#1c1d21";
+    const colors = ["icons", "minimal", "full"].includes(c.colors) ? c.colors : DEFAULTS.colors;
+    // The panel is grey unless asked for (`panel: accent`) or in the full colour style.
+    const neutralPanel = c.panel ? c.panel === "neutral" : colors !== "full";
     const doorIcon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
 
     // "Closed now · 12 min · since 19:34"
@@ -399,13 +407,16 @@ class DoorHistoryCard extends HTMLElement {
     if (cur) {
       const isOpen = cur.state === OPEN;
       const since = cur.since ? new Date(cur.since) : null;
+      // Door left open longer than `open_alert` minutes: the panel turns red.
+      const alertMin = Number(c.open_alert);
+      const alert = isOpen && since && alertMin > 0 && now - since >= alertMin * 60e3;
       const sinceTxt = since
         ? "since " + (f.dayKey.format(since) !== todayKey ? f.weekday.format(since) + " " : "") + f.time.format(since)
         : "";
       panel = `
-        <div class="now ${c.panel === "neutral" ? "neutral" : ""}" data-more>
+        <div class="now ${neutralPanel ? "neutral" : ""} ${alert ? "alert" : ""}" data-more>
           <div class="now-text">
-            <div class="now-label">${isOpen ? "Open now" : "Closed now"}</div>
+            <div class="now-label">${alert ? "Left open" : isOpen ? "Open now" : "Closed now"}</div>
             <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
             <div class="now-since">${escapeHtml(sinceTxt)}</div>
           </div>
@@ -515,6 +526,15 @@ class DoorHistoryCard extends HTMLElement {
         .now.neutral { background: color-mix(in srgb, currentColor 7%, transparent); }
         .neutral .now-label { color: var(--muted); }
         .neutral .now-icon { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+        .now.alert { background: color-mix(in srgb, var(--error-color, #db4437) 16%, transparent); }
+        .alert .now-label { color: var(--error-color, #db4437); }
+        .alert .now-icon { background: var(--error-color, #db4437); color: #1c1d21; }
+        /* colour styles */
+        .c-icons .neutral:not(.alert) .now-icon { color: var(--accent); }
+        .c-icons .day-title, .c-minimal .day-title { color: var(--muted); }
+        .c-icons .duration, .c-minimal .duration { color: inherit; background: color-mix(in srgb, currentColor 7%, transparent); }
+        .c-minimal .icon { color: var(--muted); }
+        .c-minimal .line { background: color-mix(in srgb, currentColor 14%, transparent); }
         .list {
           max-height: ${maxHeight};
           overflow-y: auto;
@@ -586,7 +606,7 @@ class DoorHistoryCard extends HTMLElement {
         }
         .warn { color: var(--error-color, #db4437); }
       </style>
-      <ha-card>
+      <ha-card class="c-${colors}">
         ${header}
         ${panel}
         <div class="list">${body}</div>
@@ -639,13 +659,14 @@ const EDITOR_SCHEMA = [
       },
       { name: "icon_color", selector: { color_rgb: {} } },
       {
-        name: "panel",
+        name: "colors",
         selector: {
           select: {
             mode: "dropdown",
             options: [
-              { value: "accent", label: "Accent color" },
-              { value: "neutral", label: "Neutral" },
+              { value: "icons", label: "Accent on icons" },
+              { value: "minimal", label: "Minimal (grey)" },
+              { value: "full", label: "Full accent" },
             ],
           },
         },
@@ -671,6 +692,7 @@ const EDITOR_SCHEMA = [
       { name: "icon", selector: { icon: {} } },
       { name: "max_items", selector: { number: { min: 1, max: 100, mode: "box" } } },
       { name: "max_height", selector: { number: { min: 0, max: 2000, step: 10, mode: "box", unit_of_measurement: "px" } } },
+      { name: "open_alert", selector: { number: { min: 1, max: 1440, mode: "box", unit_of_measurement: "min" } } },
       { name: "hours_to_show", selector: { number: { min: 1, max: 2160, mode: "box", unit_of_measurement: "h" } } },
     ],
   },
@@ -685,7 +707,8 @@ const EDITOR_LABELS = {
   icon_color: "Accent color (default #4FC3F7)",
   theme: "Theme",
   shape: "Shape",
-  panel: "Now panel",
+  colors: "Colour style",
+  open_alert: "Warn when left open longer than (minutes, empty = off)",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
@@ -721,7 +744,7 @@ class DoorHistoryCardEditor extends HTMLElement {
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         }
-        for (const k of ["theme", "icon_color", "shape", "panel"]) {
+        for (const k of ["theme", "icon_color", "shape", "colors"]) {
           if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
@@ -734,7 +757,7 @@ class DoorHistoryCardEditor extends HTMLElement {
       ...this._config,
       theme: themeName(this._config.theme),
       shape: this._config.shape || DEFAULTS.shape,
-      panel: this._config.panel || DEFAULTS.panel,
+      colors: this._config.colors || DEFAULTS.colors,
       icon_color: hexToRgb(this._config.icon_color || this._config.accent || DEFAULTS.icon_color) || undefined,
     };
   }
@@ -754,3 +777,4 @@ if (!window.customCards.some((c) => c.type === "door-history-card")) {
 }
 
 console.info(`%c DOOR-HISTORY-CARD %c v${CARD_VERSION} `, "color:#1c1d21;background:#FFD363;font-weight:700", "color:#FFD363;background:#1c1d21");
+})();
