@@ -26,8 +26,9 @@ entity: binary_sensor.front_door
 | `mode`          | `closed`          | `closed`: time shut between openings. `open`: time open  |
 | `show_title`    | `true`            | Card header (title and "5 today"). With `false` the card starts with the "now" panel, and "5 today" moves into it |
 | `show_current`  | `true`            | Panel showing the current state and how long it has lasted |
+| `compact`       | `false`           | Tighter rows, "now" panel and headings: about a third shorter, and the list defaults to 260px instead of 400 |
 | `max_items`     | `20`              | Number of rows                                           |
-| `max_height`    | `400`             | List height in px before scrolling (`0` = no limit)      |
+| `max_height`    | `400`             | List height in px before scrolling (`0` = no limit). `260` with `compact` |
 | `hours_to_show` | `168`             | How far back to look (limited by the recorder's `purge_keep_days`) |
 | `icon`          | `mdi:door-closed` | Row icon (`mdi:door-open` in `open` mode)                |
 | `theme`         | `auto`            | `auto` follows your HA theme (light or dark). `bubble` uses Bubble Card's background so it sits flush with Bubble Cards. Fixed looks: `black`, `white` |

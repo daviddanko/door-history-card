@@ -16,6 +16,8 @@ const DEFAULTS = {
   mode: "closed",
   show_current: true,
   show_title: true,
+  // compact: tighter rows, panel and headings, for busy dashboards.
+  compact: false,
   icon_color: "#4FC3F7",
   max_height: 400,
   hours_to_show: 168,
@@ -282,6 +284,8 @@ class DoorHistoryCard extends HTMLElement {
     const prevHours = this._config?.hours_to_show;
     const prevMode = this._config?.mode;
     this._config = { ...DEFAULTS, ...config };
+    // Compact also shortens the list, unless max_height is set.
+    if (config.compact && (config.max_height === undefined || config.max_height === null || config.max_height === "")) this._config.max_height = 260;
     if (prevEntity !== this._config.entity || prevHours !== this._config.hours_to_show || prevMode !== this._config.mode) {
       this._fetchedFor = null;
       this._loaded = false;
@@ -613,8 +617,24 @@ class DoorHistoryCard extends HTMLElement {
           text-align: center;
         }
         .warn { color: var(--error-color, #db4437); }
+        /* compact: same content, about a third shorter */
+        .compact { padding-bottom: 4px; }
+        .compact .header { padding: 12px 16px 8px; }
+        .compact .title { font-size: 18px; }
+        .compact.no-title { padding-top: 10px; }
+        .compact .now { margin: 0 10px 2px; padding: 10px 14px; }
+        .compact .now-label, .compact .now-since { font-size: 12px; }
+        .compact .now-dur { font-size: 24px; line-height: 30px; }
+        .compact .now-icon { flex-basis: 38px; height: 38px; --mdc-icon-size: 20px; }
+        .compact .day-title { padding: 8px 16px 2px; font-size: 12px; }
+        .compact .row { height: 34px; gap: 12px; padding: 0 16px; }
+        .compact .rail { flex-basis: 24px; }
+        .compact .icon { padding: 2px 0; --mdc-icon-size: 20px; }
+        .compact .range { font-size: 14px; }
+        .compact .duration { font-size: 12px; padding: 2px 8px; }
+        .compact .empty { padding: 14px 0; }
       </style>
-      <ha-card class="c-${colors} ${!header && panel ? "no-title" : ""}">
+      <ha-card class="c-${colors} ${!header && panel ? "no-title" : ""} ${c.compact ? "compact" : ""}">
         ${header}
         ${panel}
         <div class="list">${body}</div>
@@ -640,6 +660,7 @@ const EDITOR_SCHEMA = [
     schema: [
       { name: "show_title", selector: { boolean: {} } },
       { name: "show_current", selector: { boolean: {} } },
+      { name: "compact", selector: { boolean: {} } },
     ],
   },
   {
@@ -720,13 +741,14 @@ const EDITOR_LABELS = {
   icon: "Icon (default mdi:door-closed / mdi:door-open)",
   show_title: "Show the title",
   show_current: "Show the current state panel (Closed now · 12 min)",
+  compact: "Compact (smaller rows and panel)",
   icon_color: "Accent color (default #4FC3F7)",
   theme: "Theme",
   shape: "Shape",
   colors: "Colour style",
   open_alert: "Turn red when open longer than (minutes, 0 = as soon as it opens, empty = off)",
   max_items: "Max items (default 20)",
-  max_height: "Max height in px (default 400, 0 = no limit)",
+  max_height: "Max height in px (default 400, compact 260, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
 };
 
@@ -760,7 +782,7 @@ class DoorHistoryCardEditor extends HTMLElement {
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         }
-        for (const k of ["theme", "icon_color", "shape", "colors", "show_title", "show_current"]) {
+        for (const k of ["theme", "icon_color", "shape", "colors", "show_title", "show_current", "compact"]) {
           if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
