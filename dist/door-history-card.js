@@ -5,7 +5,7 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.1.2";
+const CARD_VERSION = "1.2.0";
 
 const DEFAULTS = {
   title: "Door history",
@@ -15,7 +15,37 @@ const DEFAULTS = {
   icon_color: "#4FC3F7",
   max_height: 400,
   hours_to_show: 168,
+  theme: "auto",
 };
+
+/*
+ * Card looks. `auto` follows the active Home Assistant theme (light or dark);
+ * the others are fixed. `dark` says whether accent text needs to be lighter
+ * or darker to stay readable on the background.
+ */
+const THEMES = {
+  auto: {
+    bg: "var(--ha-card-background, var(--card-background-color, #fff))",
+    text: "var(--primary-text-color, #212121)",
+    muted: "var(--secondary-text-color, #727272)",
+    scroll: "var(--divider-color, rgba(127, 127, 127, 0.3))",
+  },
+  graphite: { bg: "#1c1d21", text: "#e1e1e1", muted: "#9b9b9b", scroll: "#3a3b40", dark: true },
+  black: { bg: "#000000", text: "#f2f2f2", muted: "#8e8e93", scroll: "#2c2c2e", dark: true },
+  white: { bg: "#ffffff", text: "#1c1c1e", muted: "#6e6e73", scroll: "#d1d1d6", dark: false },
+};
+
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = [...h].map((c) => c + c).join("");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+function rgbToHex(rgb) {
+  return "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
 
 const OPEN = "on";
 const CLOSED = "off";
@@ -240,6 +270,7 @@ class DoorHistoryCard extends HTMLElement {
       hass?.locale?.language,
       hass?.locale?.time_zone,
       hass?.locale?.time_format,
+      hass?.themes?.darkMode,
       new Date().toDateString(),
     ].join("|");
     if (key === this._lastKey) return;
@@ -315,7 +346,12 @@ class DoorHistoryCard extends HTMLElement {
     const maxItems = Math.max(1, Number(c.max_items) || DEFAULTS.max_items);
     const items = this._openings.slice(0, maxItems);
     const maxHeight = Number(c.max_height) > 0 ? `${Number(c.max_height)}px` : "none";
-    const color = escapeHtml(c.icon_color);
+    const color = escapeHtml(c.icon_color || DEFAULTS.icon_color);
+    const theme = THEMES[c.theme] || THEMES.auto;
+    const dark = theme.dark ?? !!this._hass?.themes?.darkMode;
+    // Icon on the solid accent circle: dark on light accents, white on dark ones.
+    const rgb = hexToRgb(c.icon_color || DEFAULTS.icon_color);
+    const onAccent = rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 150 ? "#ffffff" : "#1c1d21";
     const doorIcon = (name) => `<ha-icon icon="${escapeHtml(name)}"></ha-icon>`;
 
     // "Closed now · 12 min · since 19:34"
@@ -386,13 +422,16 @@ class DoorHistoryCard extends HTMLElement {
       <style>
         :host { display: block; }
         ha-card {
-          background: #1c1d21;
-          color: var(--primary-text-color, #e1e1e1);
+          --bg: ${theme.bg};
+          background: var(--bg);
+          color: ${theme.text};
           overflow: hidden;
           padding-bottom: 8px;
           --accent: ${color};
-          --tint: color-mix(in srgb, var(--accent) 14%, transparent);
-          --muted: var(--secondary-text-color, #9b9b9b);
+          /* accent as text: nudged toward white/black so it stays readable */
+          --accent-text: color-mix(in srgb, var(--accent) ${dark ? "85%, white" : "65%, black"});
+          --tint: color-mix(in srgb, var(--accent) ${dark ? 14 : 16}%, transparent);
+          --muted: ${theme.muted};
         }
         .header {
           display: flex;
@@ -413,7 +452,7 @@ class DoorHistoryCard extends HTMLElement {
           justify-content: space-between;
           gap: 12px;
         }
-        .now-label { font-size: 13px; font-weight: 500; color: var(--accent); }
+        .now-label { font-size: 13px; font-weight: 500; color: var(--accent-text); }
         .now-dur {
           font-size: 36px;
           font-weight: 500;
@@ -428,7 +467,7 @@ class DoorHistoryCard extends HTMLElement {
           display: flex;
           align-items: center;
           justify-content: center;
-          color: #1c1d21;
+          color: ${onAccent};
           background: var(--accent);
           --mdc-icon-size: 26px;
         }
@@ -437,17 +476,17 @@ class DoorHistoryCard extends HTMLElement {
           overflow-y: auto;
           padding: 0 0 4px;
           scrollbar-width: thin;
-          scrollbar-color: #3a3b40 transparent;
+          scrollbar-color: ${theme.scroll} transparent;
         }
         .day-title {
           position: sticky;
           top: 0;
           z-index: 1;
-          background: #1c1d21;
+          background: var(--bg);
           padding: 14px 20px 4px;
           font-size: 13px;
           font-weight: 500;
-          color: var(--accent);
+          color: var(--accent-text);
         }
         .row {
           display: flex;
@@ -493,7 +532,7 @@ class DoorHistoryCard extends HTMLElement {
           font-weight: 500;
           padding: 4px 10px;
           border-radius: 999px;
-          color: var(--accent);
+          color: var(--accent-text);
           background: var(--tint);
         }
         .empty {
@@ -518,6 +557,27 @@ const EDITOR_SCHEMA = [
   { name: "title", selector: { text: {} } },
   { name: "show_current", selector: { boolean: {} } },
   {
+    type: "grid",
+    name: "",
+    schema: [
+      {
+        name: "theme",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "auto", label: "Follow Home Assistant theme" },
+              { value: "graphite", label: "Graphite" },
+              { value: "black", label: "Black" },
+              { value: "white", label: "White" },
+            ],
+          },
+        },
+      },
+      { name: "icon_color", selector: { color_rgb: {} } },
+    ],
+  },
+  {
     name: "mode",
     selector: {
       select: {
@@ -534,7 +594,6 @@ const EDITOR_SCHEMA = [
     name: "",
     schema: [
       { name: "icon", selector: { icon: {} } },
-      { name: "icon_color", selector: { text: {} } },
       { name: "max_items", selector: { number: { min: 1, max: 100, mode: "box" } } },
       { name: "max_height", selector: { number: { min: 0, max: 2000, step: 10, mode: "box", unit_of_measurement: "px" } } },
       { name: "hours_to_show", selector: { number: { min: 1, max: 2160, mode: "box", unit_of_measurement: "h" } } },
@@ -549,6 +608,7 @@ const EDITOR_LABELS = {
   icon: "Icon (default mdi:door-closed / mdi:door-open)",
   show_current: "Show the current state panel (Closed now · 12 min)",
   icon_color: "Accent color (default #4FC3F7)",
+  theme: "Theme",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
@@ -574,9 +634,18 @@ class DoorHistoryCardEditor extends HTMLElement {
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();
         const config = { ...ev.detail.value };
+        // The color picker works in [r, g, b]; the config keeps a hex string.
+        // A non-hex color set in YAML (e.g. "red") is kept unless picked over.
+        if (Array.isArray(config.icon_color)) config.icon_color = rgbToHex(config.icon_color);
+        else if (config.icon_color === undefined && this._config.icon_color && !hexToRgb(this._config.icon_color)) {
+          config.icon_color = this._config.icon_color;
+        }
         // Drop empty values so defaults apply and YAML stays tidy.
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
+        }
+        for (const k of ["theme", "icon_color"]) {
+          if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
@@ -584,7 +653,11 @@ class DoorHistoryCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
-    this._form.data = this._config;
+    this._form.data = {
+      ...this._config,
+      theme: this._config.theme || DEFAULTS.theme,
+      icon_color: hexToRgb(this._config.icon_color || DEFAULTS.icon_color) || undefined,
+    };
   }
 }
 

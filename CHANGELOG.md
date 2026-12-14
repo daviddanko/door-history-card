@@ -2,6 +2,12 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.0
+
+- **Themes:** new `theme` option. `auto` (the new default) follows the active Home Assistant theme, light or dark, so the card no longer stays dark when the rest of the dashboard changes. Fixed looks: `graphite` (the previous look; set it to keep it), `black` and `white`.
+- **Accent picker:** the visual editor has a color picker for the accent (`icon_color`). YAML still takes any CSS color.
+- Accent text is lightened or darkened to stay readable on light and dark backgrounds, and the icon on the "now" panel switches between dark and white to suit the accent.
+
 ## 1.1.2
 
 - Shorter README with a screenshot.

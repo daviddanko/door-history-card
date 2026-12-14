@@ -29,7 +29,8 @@ entity: binary_sensor.front_door
 | `max_height`    | `400`             | List height in px before scrolling (`0` = no limit)      |
 | `hours_to_show` | `168`             | How far back to look (limited by the recorder's `purge_keep_days`) |
 | `icon`          | `mdi:door-closed` | Row icon (`mdi:door-open` in `open` mode)                |
-| `icon_color`    | `#4FC3F7`         | Accent color (any CSS color)                             |
+| `theme`         | `auto`            | `auto` follows your HA theme (light or dark). Fixed looks: `graphite`, `black`, `white` |
+| `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker) |
 
 Times follow your HA profile's language, time format and time zone. Brief `unavailable` blips don't break a period if the door comes back in the same state.
 
