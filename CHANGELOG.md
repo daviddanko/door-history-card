@@ -2,6 +2,11 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.3
+
+- Fix: with "follow HA theme", accent text looked dull on dark themes that don't tell HA they are dark (many custom themes). The card now checks the theme's real text color.
+- New `panel` option: `accent` (default) or `neutral` for a grey "now" panel.
+
 ## 1.2.2
 
 - New `shape` option: `rounded` (default, the HA theme's corners) or `pill` (rounder card, panel and badges). Same look and options as the new [robovac-card](https://github.com/daviddanko/robovac-card).

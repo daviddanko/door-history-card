@@ -5,7 +5,7 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.2.2";
+const CARD_VERSION = "1.2.3";
 
 const DEFAULTS = {
   title: "Door history",
@@ -17,6 +17,7 @@ const DEFAULTS = {
   hours_to_show: 168,
   theme: "auto",
   shape: "rounded",
+  panel: "accent",
 };
 
 /*
@@ -53,6 +54,19 @@ function hexToRgb(hex) {
   let h = m[1];
   if (h.length === 3) h = [...h].map((c) => c + c).join("");
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+// Is the theme dark? Read it from the text color the theme really uses (light
+// text = dark theme): HA's darkMode flag is false for many custom dark themes.
+function isDarkTheme(el, hass) {
+  const v = el ? getComputedStyle(el).getPropertyValue("--primary-text-color").trim() : "";
+  let rgb = hexToRgb(v);
+  if (!rgb) {
+    const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (rgb) return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 128;
+  return !!hass?.themes?.darkMode;
 }
 
 function rgbToHex(rgb) {
@@ -283,6 +297,8 @@ class DoorHistoryCard extends HTMLElement {
       hass?.locale?.time_zone,
       hass?.locale?.time_format,
       hass?.themes?.darkMode,
+      hass?.themes?.theme,
+      isDarkTheme(this, hass),
       new Date().toDateString(),
     ].join("|");
     if (key === this._lastKey) return;
@@ -363,7 +379,7 @@ class DoorHistoryCard extends HTMLElement {
     const color = escapeHtml(accentHex);
     const shape = SHAPES[c.shape] || SHAPES.rounded;
     const theme = THEMES[themeName(c.theme)];
-    const dark = theme.dark ?? !!this._hass?.themes?.darkMode;
+    const dark = theme.dark ?? isDarkTheme(this, this._hass);
     // Icon on the solid accent circle: dark on light accents, white on dark ones.
     const rgb = hexToRgb(accentHex);
     const onAccent = rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 150 ? "#ffffff" : "#1c1d21";
@@ -379,7 +395,7 @@ class DoorHistoryCard extends HTMLElement {
         ? "since " + (f.dayKey.format(since) !== todayKey ? f.weekday.format(since) + " " : "") + f.time.format(since)
         : "";
       panel = `
-        <div class="now" data-more>
+        <div class="now ${c.panel === "neutral" ? "neutral" : ""}" data-more>
           <div class="now-text">
             <div class="now-label">${isOpen ? "Open now" : "Closed now"}</div>
             <div class="now-dur">${since ? escapeHtml(formatShort((now - since) / 1000, f.lang)) : isOpen ? "Open" : "Closed"}</div>
@@ -488,6 +504,9 @@ class DoorHistoryCard extends HTMLElement {
           background: var(--accent);
           --mdc-icon-size: 26px;
         }
+        .now.neutral { background: color-mix(in srgb, currentColor 7%, transparent); }
+        .neutral .now-label { color: var(--muted); }
+        .neutral .now-icon { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
         .list {
           max-height: ${maxHeight};
           overflow-y: auto;
@@ -610,6 +629,18 @@ const EDITOR_SCHEMA = [
         },
       },
       { name: "icon_color", selector: { color_rgb: {} } },
+      {
+        name: "panel",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "accent", label: "Accent color" },
+              { value: "neutral", label: "Neutral" },
+            ],
+          },
+        },
+      },
     ],
   },
   {
@@ -645,6 +676,7 @@ const EDITOR_LABELS = {
   icon_color: "Accent color (default #4FC3F7)",
   theme: "Theme",
   shape: "Shape",
+  panel: "Now panel",
   max_items: "Max items (default 20)",
   max_height: "Max height in px (default 400, 0 = no limit)",
   hours_to_show: "Look back (hours, default 168 = 7 days)",
@@ -680,7 +712,7 @@ class DoorHistoryCardEditor extends HTMLElement {
         for (const k of Object.keys(config)) {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         }
-        for (const k of ["theme", "icon_color", "shape"]) {
+        for (const k of ["theme", "icon_color", "shape", "panel"]) {
           if (config[k] === DEFAULTS[k]) delete config[k];
         }
         this._config = config;
@@ -693,6 +725,7 @@ class DoorHistoryCardEditor extends HTMLElement {
       ...this._config,
       theme: themeName(this._config.theme),
       shape: this._config.shape || DEFAULTS.shape,
+      panel: this._config.panel || DEFAULTS.panel,
       icon_color: hexToRgb(this._config.icon_color || this._config.accent || DEFAULTS.icon_color) || undefined,
     };
   }

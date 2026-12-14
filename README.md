@@ -31,6 +31,7 @@ entity: binary_sensor.front_door
 | `icon`          | `mdi:door-closed` | Row icon (`mdi:door-open` in `open` mode)                |
 | `theme`         | `auto`            | `auto` follows your HA theme (light or dark). Fixed looks: `black`, `white` |
 | `shape`         | `rounded`         | `rounded` or `pill`                                      |
+| `panel`         | `accent`          | "Now" panel in the accent color, or `neutral` (grey)     |
 | `icon_color`    | `#4FC3F7`         | Accent color (any CSS color; the editor has a color picker). `accent` works too |
 
 Times follow your HA profile's language, time format and time zone. Brief `unavailable` blips don't break a period if the door comes back in the same state.
