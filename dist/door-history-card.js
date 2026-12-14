@@ -5,7 +5,7 @@
  * no helper sensors or YAML needed.
  * No build step: plain custom elements, single file.
  */
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 
 const DEFAULTS = {
   title: "Door history",
@@ -30,10 +30,15 @@ const THEMES = {
     muted: "var(--secondary-text-color, #727272)",
     scroll: "var(--divider-color, rgba(127, 127, 127, 0.3))",
   },
-  graphite: { bg: "#1c1d21", text: "#e1e1e1", muted: "#9b9b9b", scroll: "#3a3b40", dark: true },
   black: { bg: "#000000", text: "#f2f2f2", muted: "#8e8e93", scroll: "#2c2c2e", dark: true },
   white: { bg: "#ffffff", text: "#1c1c1e", muted: "#6e6e73", scroll: "#d1d1d6", dark: false },
 };
+
+// `graphite` was a theme in 1.2.0 only; it now shows as `black`.
+function themeName(name) {
+  if (name === "graphite") return "black";
+  return THEMES[name] ? name : "auto";
+}
 
 function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
@@ -347,7 +352,7 @@ class DoorHistoryCard extends HTMLElement {
     const items = this._openings.slice(0, maxItems);
     const maxHeight = Number(c.max_height) > 0 ? `${Number(c.max_height)}px` : "none";
     const color = escapeHtml(c.icon_color || DEFAULTS.icon_color);
-    const theme = THEMES[c.theme] || THEMES.auto;
+    const theme = THEMES[themeName(c.theme)];
     const dark = theme.dark ?? !!this._hass?.themes?.darkMode;
     // Icon on the solid accent circle: dark on light accents, white on dark ones.
     const rgb = hexToRgb(c.icon_color || DEFAULTS.icon_color);
@@ -567,7 +572,6 @@ const EDITOR_SCHEMA = [
             mode: "dropdown",
             options: [
               { value: "auto", label: "Follow Home Assistant theme" },
-              { value: "graphite", label: "Graphite" },
               { value: "black", label: "Black" },
               { value: "white", label: "White" },
             ],
@@ -655,7 +659,7 @@ class DoorHistoryCardEditor extends HTMLElement {
     this._form.hass = this._hass;
     this._form.data = {
       ...this._config,
-      theme: this._config.theme || DEFAULTS.theme,
+      theme: themeName(this._config.theme),
       icon_color: hexToRgb(this._config.icon_color || DEFAULTS.icon_color) || undefined,
     };
   }

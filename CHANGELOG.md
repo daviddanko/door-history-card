@@ -2,6 +2,10 @@
 
 This project uses [semantic versioning](https://semver.org/). Each version is a git tag (`vX.Y.Z`) with a GitHub release, which is what HACS uses to offer updates.
 
+## 1.2.1
+
+- Removed the `graphite` theme: with a dark HA theme, `auto` already looks almost the same. A card set to `theme: graphite` now shows as `black`.
+
 ## 1.2.0
 
 - **Themes:** new `theme` option. `auto` (the new default) follows the active Home Assistant theme, light or dark, so the card no longer stays dark when the rest of the dashboard changes. Fixed looks: `graphite` (the previous look; set it to keep it), `black` and `white`.
